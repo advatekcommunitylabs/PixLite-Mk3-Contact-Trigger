@@ -37,7 +37,8 @@ class PixLiteClient {
       setOffline(index, code, "Selected device did not identify as PixLite Mk3");
       return false;
     }
-    const int minor = highestSupportedMinor(response());
+    const int minor = pixLiteHighestSupportedMinor(
+        response(), memory_.pixliteTokens, CONFIG_TOKEN_CAPACITY);
     if (minor < 0) {
       setOffline(index, code, "PixLite does not advertise a supported v1 API");
       return false;
@@ -242,20 +243,6 @@ class PixLiteClient {
 
   MediaFile *mediaSlice(uint8_t index) const {
     return memory_.media + index * MAX_MEDIA_FILES;
-  }
-
-  int highestSupportedMinor(const char *body) {
-    int highest = -1;
-    for (int minor = 9; minor >= 0; --minor) {
-      char needle[8];
-      snprintf(needle, sizeof(needle), "v1.%d", minor);
-      if (strstr(body, needle)) {
-        highest = minor;
-        break;
-      }
-    }
-    if (highest < 0 && strstr(body, "\"v1\"")) highest = 9;
-    return highest;
   }
 
   String baseUrl(uint8_t index) const {

@@ -405,6 +405,51 @@ static void testPixLiteApiErrorResponse() {
   assert(!inspectPixLiteResponse("{\"result\":", tokens, 48, error));
 }
 
+static void testPixLiteVersionNegotiation() {
+  JsonToken tokens[96]{};
+  const auto select = [&](const char *body) {
+    return pixLiteHighestSupportedMinor(body, tokens, 96);
+  };
+  assert(select(R"({"resp":"version","result":{"apiVer":[{"maj":"v1","min":[0,3]}]}})") == 3);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,10]}]}})") == 9);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[10,10]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,0]}]}})") == 0);
+  assert(select(R"({"result":{"apiVer":[{"maj":"newApi1","min":[1,2]},{"min":[9,10],"maj":"v1"}]}})") == 9);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v2","min":[0,9]}],"nickname":"v1.9"}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3]},{"maj":"v1","min":[7,9]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[9,0]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[-1,3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,"3"]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3.5]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,2147483648]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3,9]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0 3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,,3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3,]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj" "v1","min":[0,3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1" "min":[0,3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3],"min":[10,10]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","maj":"v2","min":[0,3]}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3]}],"apiVer":[]}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3]}]},"result":{}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3]}],"authReqd":false"nickname":"Demo"}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3],"\u006din":[10,10]}]}})") == -1);
+  const char *withMetadata =
+      "{\"result\":{\"apiVer\":[{\"maj\":\"v1\",\"min\":[0,3]}],"
+      "\"authReqd\":false,\"nickname\":\"A \\\"quoted\\\" name\",\"other\":-1.25e+3}}";
+  assert(select(withMetadata) == 3);
+  assert(select("{\"result\":{\"apiVer\":[{\"maj\":\"v1\",\"min\":[0,3]}],\"nickname\":\"bad\\q\"}}") == -1);
+  assert(select("{\"result\":{\"apiVer\":[{\"maj\":\"v1\",\"min\":[0,3]}],\"nickname\":\"bad\\u01xz\"}}") == -1);
+  assert(select("{\"result\":{\"apiVer\":[{\"maj\":\"v1\",\"min\":[0,3]}],\"nickname\":\"Name\\u0021\"}}") == 3);
+  char oversized[32769];
+  memset(oversized, ' ', sizeof(oversized) - 1);
+  oversized[sizeof(oversized) - 1] = '\0';
+  assert(select(oversized) == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1"}]}})") == -1);
+  assert(select(R"({"result":{"apiVer":{"maj":"v1","min":[0,3]}}})") == -1);
+  assert(select(R"({"result":{"apiVer":[{"maj":"v1","min":[0,3]})") == -1);
+}
+
 int main() {
   testDebounceAndEdges();
   testMillisRollover();
@@ -423,6 +468,7 @@ int main() {
   testBoundedEthernetRetries();
   testPixLiteProgramPriority();
   testPixLiteApiErrorResponse();
+  testPixLiteVersionNegotiation();
   testRecoveryHoldZones();
   return 0;
 }
